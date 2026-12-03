@@ -6,11 +6,12 @@ Add one line per memory file under the matching heading: `- [Title](path/to/file
 
 ## User
 
-_(none yet)_
+- [Lineage, species and subspecies concept](memory/user_lineage_species_concept.md) — the user's taxonomic position (lineages, individual-level diagnosability, objective-dependent translocation, unit frameworks); apply to every taxonomy/conservation-genetics review.
 
 ## Feedback
 
-_(none yet)_
+- [No harness bypass](memory/feedback_no_harness_bypass.md) — every review goes through /manuscript-review; never write one outside the pipeline.
+- [Run end-to-end](memory/feedback_run_end_to_end.md) — a review request is the instruction; no approval, md-edit or confirmation stops.
 
 ## Project
 
@@ -18,4 +19,4 @@ _(none yet)_
 
 ## Reference
 
-_(none yet)_
+- [GitHub remote for the harness](memory/github_remote.md) — repo is hosted by the user; gh CLI is not installed on this machine.

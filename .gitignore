@@ -1,8 +1,8 @@
 # ============================================================
-#  Claude_SandPit_Biomatix_Reports — .gitignore
+#  Claude_SandPit_Review_Manuscript — .gitignore
 #  Tracks the harness (CLAUDE.md, skills, agents, hooks,
-#  commands, manual). Ignores all client work and per-machine
-#  state.
+#  commands, manual). Ignores all per-job work and
+#  per-machine state.
 # ============================================================
 
 # --- R session / RStudio state ------------------------------
@@ -35,11 +35,11 @@
 memory/*
 !memory/.gitkeep
 
-# --- All client work (data, briefs, drafts, outputs) --------
-#  jobs/<slug>/ contains contract briefs, raw data, references,
-#  outputs, and per-job memory. None of it goes to GitHub even
-#  in a private repo. The directory itself does not need to be
-#  tracked; /new-job creates it on first use.
+# --- All per-job work (drafts, references, audits) ---------
+#  jobs/<slug>/ contains the inbound draft, the per-critic
+#  audits, and the consolidated review.md. None of it goes to
+#  GitHub even in a private repo. The directory itself does not
+#  need to be tracked; /new-job creates it on first use.
 jobs/
 
 # --- Python bytecode (skills bundle .py helpers) ------------

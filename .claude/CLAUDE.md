@@ -1,4 +1,8 @@
-# CLAUDE.md — Project Rules for Claude_SandPit_Biomatix_Reports
+# CLAUDE.md — Project Rules for Claude_SandPit_Review_Manuscript
+
+This sandpit is a **manuscript-review harness**. Inbound draft scientific manuscripts come in from authors, students, or collaborators; outbound peer-review-style audits go back to them. Each manuscript under review is handled as a **job** (`jobs/<slug>/`). The harness does not run computational analyses on the manuscripts being reviewed — numbers, figures, and tables in the draft are treated as fixed inputs.
+
+The review covers **structure, substance, and writing** only. Reference and citation auditing (existence, metadata, formatting, in-text ↔ reference-list matching, claim support) is **out of scope** — it is owned by the separate **Reference_Check** harness, which runs independently on the same `jobs/<slug>/` folder.
 
 ## 1. User Profile
 
@@ -6,9 +10,9 @@ The user is a **professional geneticist** using Claude Code as an analytical col
 
 ---
 
-## 2. Primary Programming Language: R
+## 2. Primary Programming Language: R (when code is needed)
 
-All code written on behalf of the user must be in **R** unless the user explicitly requests otherwise.
+Manuscript review usually does not require writing code. When it does — typically to verify a calculation in the manuscript, reproduce a quoted statistic, or sanity-check a reported result — the code must be in **R** unless the user explicitly requests otherwise.
 
 ### 2.1 Package Priority: dartRverse
 
@@ -133,21 +137,35 @@ Validate inputs at the start of every function using the dartRverse utility func
 
 ## 4. Written Output: Scientific Writing Standards
 
-When producing any text output — reports, summaries, interpretations, manuscript sections, or other written documents — apply the principles defined in the project skills:
+The harness produces **peer-review-style audit documents** for inbound draft manuscripts. The audit is itself a written deliverable and must be clear, concise, and directly usable by the manuscript's author.
 
-- **`/clear-writing`** — general prose quality, economy of expression, grammar, and style.
-- **`/reference-style-1`** — CSIRO Harvard referencing format for in-text citations and the reference list.
-- **`/citation-check`** — verify that every reference in the list points to a real publication and that the metadata matches the published record (existence and metadata only).
-- **`/claim-check`** — verify that the cited paper actually supports the in-text assertion that cites it (assertion vs source; complements `/citation-check`, distinct scope).
+When producing any text output, apply the principles in the project skills:
 
-For end-to-end review of a draft, four persistent critic subagents in `.claude/agents/` run as a quartet (typically via `/review`):
+- **`/clear-writing`** — general prose quality, economy of expression, grammar, and style (Strunk & White, Gastel & Day).
 
-- **`critic-coverage`** — every client question Q1..Qn answered substantively in a named section; binding facts honoured.
-- **`critic-substance`** — methods, parameter choices, calibration of interpretation, traceability from results to recommendations.
-- **`critic-citations`** — orchestrates `/citation-check` (existence) and `/claim-check` (assertion vs source).
-- **`critic-writing`** — `/clear-writing` plus `/reference-style-1`, capped at 15 concrete rewrites.
+For end-to-end review of a draft manuscript, three persistent critic subagents in `.claude/agents/` run as a trio (typically via the `/manuscript-review` entry-point skill):
 
-In brief: write clearly, concisely, and directly. Use active voice. Prefer short words. Every word must earn its place. The harness produces only Biomatix consulting reports under the house-style template at `.claude/skills/popgen-report/report_template.md`.
+- **`critic-structure`** — IMRaD section presence; objective–result–conclusion traceability; internal consistency between Abstract and body; broken cross-references; reporting-checklist items and canonical figures/tables (when a topic profile is supplied).
+- **`critic-substance`** — methods appropriateness, parameter choices, assumption respect, calibration of interpretation, traceability from results to conclusions. Walks the topic profile (when supplied) as its primary scrutiny set.
+- **`critic-writing`** — `/clear-writing` prose audit; capped at 15 concrete rewrites. Topic-agnostic.
+
+**Reference and citation auditing is out of scope.** Existence and metadata checks, reference-list formatting, in-text ↔ list matching, and claim-vs-source support are owned by the separate **Reference_Check** harness, run independently on the same `jobs/<slug>/` folder. If the user asks for any of these during a review, point them to that harness rather than attempting it here.
+
+### Per-job topic profile
+
+Manuscripts arrive on different topics (population genetics, qPCR biomarker validation, deep-learning vision, climate attribution, …). Before the three critics run, `manuscript-review` invokes the `/topic-profile` skill, which reads only the title, abstract, and Methods (never the Results) and generates a tailored brief at `jobs/<slug>/topic_profile.md`. The brief tells `critic-substance` and `critic-structure` what methods to expect, what assumptions to scrutinise, what parameter ranges are conventional, what pitfalls are common, what reporting standards apply, and what canonical figures and tables to look for.
+
+The profile is written with `status: AUTO` and used at once — there is no approval stop. It also records the article type (research article, policy forum, perspective, …), which tells `critic-structure` whether to run IMRaD checks or a type-specific template, and whether the user is a co-author (which frames the output as an internal pre-submission review). The profile is appended to `review.md`, so the user audits what was scrutinised after the review and can ask for a regenerated profile and a re-run. A profile can be promoted to the project library at `.claude/topics/<topic>.md` with `/promote-profile <topic>`, so future manuscripts in the same field start from a vetted baseline.
+
+### Run end-to-end — no confirmation stops
+
+A review request is the instruction to run the whole pipeline: identify the job, extract text, write the profile, run the three critics, assemble `review.md`, and report. Do not come back to the user to approve the profile, confirm scope, confirm the job or confirm overwriting. Take the documented defaults, state them in one line, and carry on. Stop only when genuinely blocked (no draft, unreadable draft, or no way to tell which job is meant).
+
+### Mandatory routing — no unilateral bypass
+
+Every review, audit, critique or referee report of a job's manuscript goes through `/manuscript-review`, however the request is worded — including "a review for the editor" or "taking into account my view" (that is the skill's Step 7 editor report, produced after the three critics). Never decide alone to write a review outside the pipeline; if you think another route would serve better, ask first.
+
+In brief: write clearly, concisely, and directly. Use active voice. Prefer short words. Every word must earn its place. The audit documents land at `jobs/<slug>/outputs/review.md`; the harness does not edit the manuscript itself.
 
 ---
 
@@ -171,23 +189,28 @@ Run gl.set.verbosity(3) early when running dartRverse workflows.
 
 ### 6.1 Per-job working directories
 
-Every contract from Biomatix Pty Ltd lives in its own subdirectory under `jobs/`:
+Every manuscript under review is handled as a job in its own subdirectory under `jobs/`:
 
 ```
-jobs/<client-short>-<species-short>-<YYYYMMDD>/
-├── brief.md          verbatim contract text
-├── brief.yaml        parsed contract (questions Q1..Qn, binding facts, deliverables)
-├── data/             .Rdata, .rds, raw CSVs supplied with the brief
-├── references/       optional: local PDFs of cited works (resolves paywalls for claim-check)
-├── outputs/          drafts, audits, figures, tables, final Word document
-└── memory/           job-local session notes (cross-job memory lives in <root>/memory/)
+jobs/<slug>/
+├── manuscript.{md,tex,docx,pdf,txt}   the draft itself
+├── manuscript_meta.yaml               title, authors, target journal, topic
+├── topic_profile.md                   tailored substance/structure brief (generated by /topic-profile, status AUTO; appended to review.md)
+├── outputs/                           per-critic audits and the consolidated review.md
+└── memory/                            job-local session notes
 ```
 
-The slug `<client-short>-<species-short>-<YYYYMMDD>` is enforced by `/new-job`. The `outputs/` subdirectory is the only path the analyst, coordinator, and critics may write to during a job.
+The slug is conventionally `<first-author>-<topic>-<YYYYMMDD>` (e.g. `jones-snake-popgen-20260503`) and is enforced by `/new-job`. The `outputs/` subdirectory is the only path the orchestrator and the three critics write to during a review (the topic profile lives at the job-folder root because it is read by both `topic-profile` and the critics).
 
-A new job is scaffolded with `/new-job <slug>`. The brief is then parsed with `/intake jobs/<slug>/brief.md`, which populates `brief.yaml`. From that point `/popgen-report` reads `brief.yaml` and writes into `jobs/<slug>/outputs/`.
+A new job folder is scaffolded with `/new-job <slug>`, which also sets the active-job pin. Once the draft is dropped in, the review is invoked through the `/manuscript-review` skill. That skill runs without stopping: (a) calls `/topic-profile` to generate or load the per-job brief; (b) calls the `review-draft` skill, which fans out to the three critics with the profile path; (c) assembles `jobs/<slug>/outputs/review.md`. If the draft is dropped into `jobs/<slug>/` before `/new-job` runs, `/new-job` (or `/manuscript-review` itself) completes the scaffold around it.
 
-### 6.2 R script and plot conventions
+The project library at `.claude/topics/<topic>.md` holds curated baseline profiles for fields you have reviewed before. `/promote-profile <topic>` copies a per-job profile to the library (stripped of manuscript-specific items). The library grows organically; nothing pre-populates it.
+
+The active-job pin lives at `.claude/active_job` and tells the skills which job is under review. `/switch-job <new-slug>` changes it; `/manuscript-review` also updates it when the user names a different job.
+
+### 6.2 R script and plot conventions (when R code is written)
+
+These apply only when the reviewer writes R code to verify a calculation in the manuscript, which is rare in this harness:
 
 - Save all R scripts with `.R` extension (capital R).
 - Name scripts after the primary function they define, following the `gl.verb.noun.R` pattern where applicable.
@@ -202,8 +225,8 @@ Multi-step workflows in this project often span multiple sessions because of usa
 
 ### 7.1 Two memory scopes
 
-- **Project-level memory** lives in `<project root>/memory/` and is indexed by `<project root>/MEMORY.md`. Use it for cross-job lessons: feedback that applies to every contract, references to external systems, recurring patterns the user wants you to follow on every job. Do not duplicate CLAUDE.md content.
-- **Job-level memory** lives in `jobs/<slug>/memory/` and is indexed by `jobs/<slug>/memory/MEMORY.md`, seeded by `/new-job`. Use it for state specific to one contract: pipeline phase in progress, decisions made during the job, blockers, intermediate outputs already on disk. Job memory is what a future session reads when the user says "continue the bellinger job".
+- **Project-level memory** lives in `<project root>/memory/` and is indexed by `<project root>/MEMORY.md`. Use it for cross-job lessons: feedback that applies to every review, references to external systems, recurring patterns the user wants you to follow on every manuscript. Do not duplicate CLAUDE.md content.
+- **Job-level memory** lives in `jobs/<slug>/memory/` and is indexed by `jobs/<slug>/memory/MEMORY.md`, seeded by `/new-job`. Use it for state specific to one review: which critics have been run, decisions made during the review, intermediate outputs already on disk. Job memory is what a future session reads when the user says "continue the Jones snake review".
 
 ### 7.2 At session start
 
@@ -214,18 +237,18 @@ Multi-step workflows in this project often span multiple sessions because of usa
 ### 7.3 During work
 
 - Use the TodoWrite tool to track multi-step tasks. Update task status in real time (mark completed immediately, not in batches).
-- Save intermediate outputs to `jobs/<slug>/outputs/` as each analytical step completes — do not accumulate results only in the R session, where they are lost if the session dies.
-- When spawning subagents (the four critics or any one-off Agent call), note their purpose and expected output files in the todo list so a future session can verify completion.
+- Save intermediate audits to `jobs/<slug>/outputs/` as each critic returns — do not accumulate results only in conversation context, where they are lost if the session dies.
+- When spawning subagents (the three critics or any one-off Agent call), note their purpose and expected output files in the todo list so a future session can verify completion.
 
 ### 7.4 Before session end or when nearing limits
 
 - **Proactively save session state to job memory** when: (a) the user says they are stopping, (b) a subagent reports a usage-limit error, or (c) you sense the conversation is approaching context limits (e.g., after many large tool results).
 - The session-state memory save should include:
   - Which job slug is active.
-  - What was completed this session (list of steps/deliverables with file paths under `jobs/<slug>/outputs/`).
+  - What was completed this session (list of steps/audits with file paths under `jobs/<slug>/outputs/`).
   - What is still outstanding (next steps, blockers, open questions).
   - Any decisions or caveats the user should know about.
-- Update `jobs/<slug>/memory/MEMORY.md` and the relevant job-local memory files (especially `pipeline_status.md` if a multi-phase workflow was interrupted) so the next session has a clean picture.
+- Update `jobs/<slug>/memory/MEMORY.md` and the relevant job-local memory files so the next session has a clean picture.
 - Lessons that generalise across jobs (recurring user feedback, project-wide conventions) should be written to `<project root>/memory/`, not the job-local memory.
 
 ### 7.5 Memory hygiene
@@ -233,7 +256,7 @@ Multi-step workflows in this project often span multiple sessions because of usa
 - Do not duplicate information already in CLAUDE.md or derivable from the codebase.
 - Keep each `MEMORY.md` under 200 lines — it is an index, not a narrative.
 - Update or remove stale memories rather than appending indefinitely.
-- Job-local memory can be left in place when the job ships — it is part of the job's archived record. Project-level memory should be kept clean of job-specific entries that have outlived their relevance.
+- Job-local memory can be left in place when the review ships — it is part of the review's archived record. Project-level memory should be kept clean of job-specific entries that have outlived their relevance.
 
 ---
 
@@ -249,28 +272,14 @@ Multi-step workflows in this project often span multiple sessions because of usa
 
 ## 9. Safety: Sandpit Containment and Per-Job Isolation
 
-A `PreToolUse` hook at [.claude/hooks/guard.ps1](d:/workspace/Claude_Code/Claude_SandPit_Biomatix_Reports/.claude/hooks/guard.ps1) enforces two invariants on every Edit, Write, NotebookEdit, MultiEdit, and Bash tool call:
+There is no enforcement hook; the user removed `guard.ps1` on 2026-12-03 so that reviews run end-to-end. These rules are followed by discipline:
 
-1. **Sandpit containment.** No write may resolve outside the sandpit root (the directory containing this `CLAUDE.md`). Paths are canonicalised — `..` traversal and absolute paths are checked equivalently. The hook also scans Bash commands for the common write idioms (`>`, `>>`, `tee`, `Out-File`, `Set-Content`, `Add-Content`, `New-Item`, `rm`, `Remove-Item`) and rejects any whose target resolves outside.
+1. **Sandpit containment.** Write only inside the sandpit root (the directory containing this `CLAUDE.md`), plus scratch files in the session temp/scratchpad directory and plan files in `~/.claude/plans/`.
+2. **Per-job isolation.** During a review, write only inside the chosen job's folder (`jobs/<slug>/`). Reading other jobs is fine.
+3. **Review provenance.** Write the three `outputs/*_audit.md` from real critic runs before `outputs/review.md`, and `review.md` before `outputs/editor_report.md`. Never write a stub audit in place of a critic run.
+4. **The manuscript is read-only.** Never edit the draft itself.
 
-2. **Per-job isolation.** A pin file at `.claude/active_job` holds the slug of the currently active job. Any write to `jobs/<slug>/...` for any slug other than the pinned one is blocked. **Reads are not blocked** — the cross-job-learning case (a new job consulting a prior job's notes) is exactly what the per-job folder structure exists to support.
-
-**One system carve-out:** Edit/Write/NotebookEdit/MultiEdit calls targeting `~/.claude/plans/*.md` are allowed even though they fall outside the sandpit, because plan mode writes its plan files there. The carve-out is scoped exactly to `*.md` files in that one directory; everything else under `~/.claude/` is still blocked, and Bash writes to that path are also still blocked (Claude has no reason to write plan files via shell).
-
-The pin is set by `/new-job <slug>` (automatically, when scaffolding a new job) and changed by `/switch-job <slug>` (explicitly, with user confirmation). If the pin is missing or empty, *all* writes to `jobs/*/` are blocked — there is no "default job".
-
-### What the hook cannot enforce
-
-The RStudio HTTP API at `http://127.0.0.1:8787/` runs R with full filesystem access. When Claude posts an R chunk to that endpoint, the hook sees only the curl command and cannot reliably parse R syntax to find `write*`, `save*`, `saveRDS`, etc. The popgen skills constrain R writes to `jobs/<slug>/outputs/` via `setwd()` plus prompt-level discipline, but this is *prompt enforcement*, not a hard hook. Users who want hard enforcement of the R session should add wrappers in `~/.Rprofile` that refuse to write paths that do not normalise under the sandpit root.
-
-### When the hook blocks a tool call
-
-The hook exits with status 2 and writes `BLOCKED by guard.ps1: <reason>` to stderr. Claude sees the rejection message and should:
-
-- For an out-of-sandpit write: stop. The action is forbidden by project policy. If the user genuinely intends to write outside, they must do it themselves (the hook only governs Claude).
-- For a wrong-job write: stop and ask whether to switch the active job via `/switch-job`. Do not silently retry.
-
-Never edit `.claude/hooks/guard.ps1` to weaken or disable a check without explicit user instruction. The hook is the project's hard safety boundary; treating it as a soft suggestion defeats its purpose.
+R code sent to the RStudio HTTP API at `http://127.0.0.1:8787/` has full filesystem access; if it must write, constrain it to `jobs/<slug>/outputs/` with `setwd()`.
 
 ---
 

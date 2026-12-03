@@ -1,91 +1,68 @@
 ---
-description: Scaffold a new job directory under jobs/<slug>/ for a Biomatix popgen contract. Creates brief.md, brief.yaml, data/, references/, outputs/, memory/.
+description: Scaffold a review job under jobs/<slug>/ (or complete one the user has already created by dropping in a draft) and set the active-job pin. Use this whenever a new draft manuscript arrives for review.
 argument-hint: <slug>
 ---
 
-You are scaffolding a new Biomatix consulting job at `jobs/$1/` in the current project.
+You are scaffolding a new review job for slug `$1` and pinning it as the active job.
 
-The slug `$1` should follow the convention `<client-short>-<species-short>-<YYYYMMDD>` (e.g. `nsw-dpe-bellinger-20260315`). If the slug the user supplied does not look like that, point it out before creating anything and let the user adjust.
+The slug should be short and identifying — typically `<first-author>-<topic>-<YYYYMMDD>` (e.g. `jones-snake-popgen-20260503`). It is used as the directory name and as the value written to `.claude/active_job`.
 
 ## Steps
 
-1. **Verify the slug.** Reject if it contains spaces, uppercase letters, or path separators. Lowercase letters, digits, and hyphens only.
+1. **Verify the slug.** Reject the request if `$1` is empty, contains spaces, or contains characters other than `[A-Za-z0-9_-]`. Tell the user what to fix.
 
-2. **Check for collisions.** If `jobs/$1/` already exists, do not overwrite — list its current contents and ask the user whether to (a) pick a different slug, (b) reuse the existing job, or (c) abort.
+2. **If the folder already exists, complete it.** The usual case is that the user has dropped the draft into `jobs/$1/` first. Create only the subfolders and seed files that are missing (steps 3–4), never overwriting or moving an existing file, and point `manuscript_file:` at the draft you find there. Do not ask.
 
-3. **Create the skeleton.** Use the Bash tool with PowerShell:
+3. **Create the directory tree.** Use the Bash tool with PowerShell:
 
    ```powershell
-   New-Item -ItemType Directory -Path jobs/$1/data -Force | Out-Null
-   New-Item -ItemType Directory -Path jobs/$1/references -Force | Out-Null
-   New-Item -ItemType Directory -Path jobs/$1/outputs -Force | Out-Null
-   New-Item -ItemType Directory -Path jobs/$1/memory -Force | Out-Null
+   New-Item -ItemType Directory -Force -Path jobs/$1
+   New-Item -ItemType Directory -Force -Path jobs/$1/references
+   New-Item -ItemType Directory -Force -Path jobs/$1/outputs
+   New-Item -ItemType Directory -Force -Path jobs/$1/memory
    ```
 
-4. **Seed `jobs/$1/brief.md`** with a one-line placeholder so the file exists for `/intake` to populate. Do not invent client details — the file is a stub the user will paste the contract into.
+4. **Seed empty marker files.** Write a minimal `manuscript_meta.yaml`, a `memory/MEMORY.md` index, and a placeholder `README.md` in the job folder. Keep these short — they are scaffolds, not narrative.
 
-   ```markdown
-   <!-- Paste the verbatim contract brief below. Then run /intake jobs/$1/brief.md to parse it into brief.yaml. -->
-   ```
-
-5. **Seed `jobs/$1/brief.yaml`** with empty fields so the user (or `/intake`) can fill them. Use this exact shape — the harness expects these keys:
+   `jobs/$1/manuscript_meta.yaml`:
 
    ```yaml
    slug: $1
-   client:
-     name: ""
-     address: ""
-   project:
-     title: ""
-     species:
-       scientific_name: ""
-       common_name: ""
-       conservation_status: ""
-   data:
-     rdata_path: ""     # path to .Rdata, relative to jobs/<slug>/; loaded with gl <- gl.load(file=...)
-                        # dartRverse infers marker type (SNP / silicoDArT) from the file — no need to set it.
-   questions: []        # filled by /intake — list of {id, text, deliverable_section, success_criterion}
-   binding_facts: []    # filled by /intake — list of {fact, sections_constrained}
-   deliverables:
-     - kind: "report"   # this harness only delivers Biomatix consulting reports
-       deadline: ""     # cover-page date; defaults to today's date if /intake leaves it blank
-   acknowledgements: [] # leave empty unless the brief names people; not prompted by intake
-   notes: ""
+   title:
+   authors: []
+   target_journal:
+   manuscript_file:        # relative path, e.g. manuscript.pdf
+   topic:                  # optional, e.g. population-genetics, qpcr-biomed, deep-learning, climate-attribution; topic-profile will auto-classify if blank
    ```
 
-6. **Create `jobs/$1/memory/MEMORY.md`** with the same skeleton as the project root MEMORY.md so future sessions can resume cleanly:
+   `jobs/$1/memory/MEMORY.md`:
 
    ```markdown
-   # MEMORY.md — Job memory index ($1)
+   # Job memory — $1
 
-   This is the per-job memory index for `jobs/$1/`. It is read at session start when work resumes on this job. Cross-job memory lives at `<project root>/memory/`.
-
-   ## User
-   _(none yet)_
-
-   ## Feedback
-   _(none yet)_
-
-   ## Project
-   _(none yet)_
-
-   ## Reference
-   _(none yet)_
+   <!-- One-line pointers to job-local memory files. Index only; no narrative. -->
    ```
 
-7. **Set the active-job pin.** Write the slug to `.claude/active_job` so the PreToolUse safety hook recognises this job as the one Claude may write into. This is the *only* automatic pin write — switching to an existing job requires the explicit `/switch-job` command.
+   `jobs/$1/README.md`:
+
+   ```markdown
+   # Review job — $1
+
+   - Drop the draft as `manuscript.pdf`, `manuscript.docx`, `manuscript.md`, or `manuscript.tex` (or update `manuscript_file` in `manuscript_meta.yaml`).
+   - The review document is assembled into `outputs/review.md`.
+   - Reference and citation auditing is out of scope here — run the separate Reference_Check harness on the same `jobs/<slug>/` folder for that.
+   ```
+
+5. **Set the active-job pin.** Atomically write the slug:
 
    ```powershell
    Set-Content -LiteralPath .claude/active_job -Value '$1' -NoNewline
    ```
 
-   Tell the user that the active-job pin is now `$1` and that writes to any other `jobs/<slug>/` are blocked until they run `/switch-job`.
-
-8. **Confirm.** Report the four directories created, the three seeded files, the active-job pin, and the next step: paste the contract into `jobs/$1/brief.md`, then run `/intake jobs/$1/brief.md`.
+6. **Confirm.** Tell the user the folder tree is created and the pin is set. Remind them to drop the manuscript file in `jobs/$1/`.
 
 ## Rules
 
-- Do not invent client, species, or question content — those come from the contract via `/intake`.
-- Do not stage R code or attempt to load the .Rdata file. That belongs to `/popgen-report`.
-- Do not edit any file outside `jobs/$1/`.
-- If the user supplies no slug, ask for one and stop. Do not pick a default.
+- Never overwrite an existing file in `jobs/$1/`. Add only what is missing.
+- The pin write is the last step. If it fails, the new directory still exists; the user can retry by running `/switch-job $1`.
+- Do not draft the review here — that is done by the `manuscript-review` skill once the draft is in place.
